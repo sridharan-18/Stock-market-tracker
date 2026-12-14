@@ -168,6 +168,83 @@ def calculate_williams_r(high, low, close, period=14):
     
     return williams_r
 
+
+def calculate_parabolic_sar(high, low, af=0.02, max_af=0.2):
+    """Calculate Parabolic SAR (Stop and Reverse) indicator"""
+    sar = []
+    ep = []
+    af_values = []
+    trend = 1  # 1 for uptrend, -1 for downtrend
+    
+    # Initialize
+    if len(high) < 2:
+        return pd.Series()
+    
+    # Determine initial trend
+    if high.iloc[1] > high.iloc[0]:
+        trend = 1
+        sar.append(low.iloc[0])
+        ep.append(high.iloc[1])
+    else:
+        trend = -1
+        sar.append(high.iloc[0])
+        ep.append(low.iloc[1])
+    
+    af_values.append(af)
+    
+    for i in range(1, len(high)):
+        prev_sar = sar[-1]
+        prev_ep = ep[-1]
+        prev_af = af_values[-1]
+        
+        # Calculate SAR
+        if trend == 1:
+            # Uptrend
+            new_sar = prev_sar + prev_af * (prev_ep - prev_sar)
+            new_sar = min(new_sar, low.iloc[i-1], low.iloc[i])
+            
+            # Check for trend reversal
+            if low.iloc[i] < new_sar:
+                trend = -1
+                new_sar = max(high.iloc[i-1], high.iloc[i])
+                ep.append(low.iloc[i])
+                af_values.append(af)
+            else:
+                # Update extreme point
+                if high.iloc[i] > prev_ep:
+                    ep.append(high.iloc[i])
+                    # Increase acceleration factor
+                    new_af = min(prev_af + af, max_af)
+                    af_values.append(new_af)
+                else:
+                    ep.append(prev_ep)
+                    af_values.append(prev_af)
+        else:
+            # Downtrend
+            new_sar = prev_sar + prev_af * (prev_ep - prev_sar)
+            new_sar = max(new_sar, high.iloc[i-1], high.iloc[i])
+            
+            # Check for trend reversal
+            if high.iloc[i] > new_sar:
+                trend = 1
+                new_sar = min(low.iloc[i-1], low.iloc[i])
+                ep.append(high.iloc[i])
+                af_values.append(af)
+            else:
+                # Update extreme point
+                if low.iloc[i] < prev_ep:
+                    ep.append(low.iloc[i])
+                    # Increase acceleration factor
+                    new_af = min(prev_af + af, max_af)
+                    af_values.append(new_af)
+                else:
+                    ep.append(prev_ep)
+                    af_values.append(prev_af)
+        
+        sar.append(new_sar)
+    
+    return pd.Series(sar, index=high.index)
+
 app.layout = dbc.Container([
     dbc.Row([
         dbc.Col([
@@ -458,7 +535,8 @@ app.layout = dbc.Container([
                                     {'label': 'Historical Volatility', 'value': 'volatility'},
                                     {'label': 'Volatility Cone', 'value': 'volatility_cone'},
                                     {'label': 'Stochastic Oscillator', 'value': 'stochastic'},
-                                    {'label': 'Williams %R', 'value': 'williams_r'}
+                                    {'label': 'Williams %R', 'value': 'williams_r'},
+                                    {'label': 'Parabolic SAR', 'value': 'parabolic_sar'}
                                 ],
                                 value='ma',
                                 className='mb-2'
@@ -1113,6 +1191,37 @@ def update_technical_indicators(selected_stock, indicator_type, symbols, start_d
                 yaxis_title="Williams %R",
                 template='plotly_dark',
                 yaxis=dict(range=[-100, 0])
+            )
+            
+        elif indicator_type == 'parabolic_sar':
+            # Parabolic SAR
+            psar = calculate_parabolic_sar(data['High'], data['Low'])
+            
+            fig.add_trace(go.Scatter(
+                x=data.index,
+                y=data['Close'],
+                name='Price',
+                mode='lines',
+                line=dict(color='white')
+            ))
+            
+            fig.add_trace(go.Scatter(
+                x=data.index,
+                y=psar,
+                name='Parabolic SAR',
+                mode='markers',
+                marker=dict(
+                    size=8,
+                    color=['green' if data['Close'].iloc[i] > psar.iloc[i] else 'red' 
+                           for i in range(len(data))]
+                )
+            ))
+            
+            fig.update_layout(
+                title=f"{selected_stock} - Parabolic SAR",
+                xaxis_title="Date",
+                yaxis_title="Price",
+                template='plotly_dark'
             )
         
         return fig
