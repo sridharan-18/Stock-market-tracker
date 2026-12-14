@@ -329,6 +329,20 @@ def calculate_adx(high, low, close, period=14):
     
     return adx, plus_di, minus_di
 
+
+def calculate_cci(high, low, close, period=20):
+    """Calculate Commodity Channel Index (CCI)"""
+    typical_price = (high + low + close) / 3
+    sma = typical_price.rolling(window=period).mean()
+    mean_deviation = typical_price.rolling(window=period).apply(lambda x: np.abs(x - x.mean()).mean())
+    
+    # Avoid division by zero
+    mean_deviation = mean_deviation.replace(0, np.nan)
+    
+    cci = (typical_price - sma) / (0.015 * mean_deviation)
+    
+    return cci
+
 app.layout = dbc.Container([
     dbc.Row([
         dbc.Col([
@@ -624,7 +638,8 @@ app.layout = dbc.Container([
                                     {'label': 'Ichimoku Cloud', 'value': 'ichimoku'},
                                     {'label': 'VWAP', 'value': 'vwap'},
                                     {'label': 'Money Flow Index (MFI)', 'value': 'mfi'},
-                                    {'label': 'ADX (Average Directional Index)', 'value': 'adx'}
+                                    {'label': 'ADX (Average Directional Index)', 'value': 'adx'},
+                                    {'label': 'CCI (Commodity Channel Index)', 'value': 'cci'}
                                 ],
                                 value='ma',
                                 className='mb-2'
@@ -1477,6 +1492,29 @@ def update_technical_indicators(selected_stock, indicator_type, symbols, start_d
                 title=f"{selected_stock} - Average Directional Index (ADX, 14)",
                 xaxis_title="Date",
                 yaxis_title="Value",
+                template='plotly_dark'
+            )
+            
+        elif indicator_type == 'cci':
+            # CCI (Commodity Channel Index)
+            cci = calculate_cci(data['High'], data['Low'], data['Close'])
+            
+            fig.add_trace(go.Scatter(
+                x=data.index,
+                y=cci,
+                name='CCI (20)',
+                mode='lines',
+                line=dict(color='cyan')
+            ))
+            
+            fig.add_hline(y=100, line_dash="dash", line_color="red", annotation_text="Overbought")
+            fig.add_hline(y=-100, line_dash="dash", line_color="green", annotation_text="Oversold")
+            fig.add_hline(y=0, line_dash="dash", line_color="white", annotation_text="Zero")
+            
+            fig.update_layout(
+                title=f"{selected_stock} - Commodity Channel Index (CCI, 20)",
+                xaxis_title="Date",
+                yaxis_title="CCI",
                 template='plotly_dark'
             )
         
