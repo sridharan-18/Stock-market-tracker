@@ -271,6 +271,13 @@ def calculate_ichimoku_cloud(high, low, close, tenkan=9, kijun=26, senkou=52):
         'chikou_span': chikou_span
     }
 
+
+def calculate_vwap(high, low, close, volume):
+    """Calculate Volume Weighted Average Price (VWAP)"""
+    typical_price = (high + low + close) / 3
+    vwap = (typical_price * volume).cumsum() / volume.cumsum()
+    return vwap
+
 app.layout = dbc.Container([
     dbc.Row([
         dbc.Col([
@@ -563,7 +570,8 @@ app.layout = dbc.Container([
                                     {'label': 'Stochastic Oscillator', 'value': 'stochastic'},
                                     {'label': 'Williams %R', 'value': 'williams_r'},
                                     {'label': 'Parabolic SAR', 'value': 'parabolic_sar'},
-                                    {'label': 'Ichimoku Cloud', 'value': 'ichimoku'}
+                                    {'label': 'Ichimoku Cloud', 'value': 'ichimoku'},
+                                    {'label': 'VWAP', 'value': 'vwap'}
                                 ],
                                 value='ma',
                                 className='mb-2'
@@ -1318,6 +1326,39 @@ def update_technical_indicators(selected_stock, indicator_type, symbols, start_d
                 yaxis_title="Price",
                 template='plotly_dark'
             )
+            
+        elif indicator_type == 'vwap':
+            # VWAP (Volume Weighted Average Price)
+            if 'Volume' in data.columns:
+                vwap = calculate_vwap(data['High'], data['Low'], data['Close'], data['Volume'])
+                
+                fig.add_trace(go.Scatter(
+                    x=data.index,
+                    y=data['Close'],
+                    name='Price',
+                    mode='lines',
+                    line=dict(color='white')
+                ))
+                
+                fig.add_trace(go.Scatter(
+                    x=data.index,
+                    y=vwap,
+                    name='VWAP',
+                    mode='lines',
+                    line=dict(color='orange', dash='dash')
+                ))
+                
+                fig.update_layout(
+                    title=f"{selected_stock} - Volume Weighted Average Price (VWAP)",
+                    xaxis_title="Date",
+                    yaxis_title="Price",
+                    template='plotly_dark'
+                )
+            else:
+                fig.update_layout(
+                    title="Volume data not available for VWAP",
+                    template='plotly_dark'
+                )
         
         return fig
         
