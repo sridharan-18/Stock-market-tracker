@@ -278,6 +278,28 @@ def calculate_vwap(high, low, close, volume):
     vwap = (typical_price * volume).cumsum() / volume.cumsum()
     return vwap
 
+
+def calculate_mfi(high, low, close, volume, period=14):
+    """Calculate Money Flow Index (MFI)"""
+    typical_price = (high + low + close) / 3
+    money_flow = typical_price * volume
+    
+    # Calculate positive and negative money flow
+    positive_mf = money_flow.where(typical_price > typical_price.shift(), 0)
+    negative_mf = money_flow.where(typical_price < typical_price.shift(), 0)
+    
+    # Calculate money ratio
+    positive_mf_sum = positive_mf.rolling(window=period).sum()
+    negative_mf_sum = negative_mf.rolling(window=period).sum()
+    
+    # Avoid division by zero
+    money_ratio = positive_mf_sum / negative_mf_sum.replace(0, np.nan)
+    
+    # Calculate MFI
+    mfi = 100 - (100 / (1 + money_ratio))
+    
+    return mfi
+
 app.layout = dbc.Container([
     dbc.Row([
         dbc.Col([
@@ -571,7 +593,8 @@ app.layout = dbc.Container([
                                     {'label': 'Williams %R', 'value': 'williams_r'},
                                     {'label': 'Parabolic SAR', 'value': 'parabolic_sar'},
                                     {'label': 'Ichimoku Cloud', 'value': 'ichimoku'},
-                                    {'label': 'VWAP', 'value': 'vwap'}
+                                    {'label': 'VWAP', 'value': 'vwap'},
+                                    {'label': 'Money Flow Index (MFI)', 'value': 'mfi'}
                                 ],
                                 value='ma',
                                 className='mb-2'
@@ -1357,6 +1380,35 @@ def update_technical_indicators(selected_stock, indicator_type, symbols, start_d
             else:
                 fig.update_layout(
                     title="Volume data not available for VWAP",
+                    template='plotly_dark'
+                )
+            
+        elif indicator_type == 'mfi':
+            # Money Flow Index (MFI)
+            if 'Volume' in data.columns:
+                mfi = calculate_mfi(data['High'], data['Low'], data['Close'], data['Volume'])
+                
+                fig.add_trace(go.Scatter(
+                    x=data.index,
+                    y=mfi,
+                    name='MFI (14)',
+                    mode='lines',
+                    line=dict(color='yellow')
+                ))
+                
+                fig.add_hline(y=80, line_dash="dash", line_color="red", annotation_text="Overbought")
+                fig.add_hline(y=20, line_dash="dash", line_color="green", annotation_text="Oversold")
+                
+                fig.update_layout(
+                    title=f"{selected_stock} - Money Flow Index (MFI, 14)",
+                    xaxis_title="Date",
+                    yaxis_title="MFI",
+                    template='plotly_dark',
+                    yaxis=dict(range=[0, 100])
+                )
+            else:
+                fig.update_layout(
+                    title="Volume data not available for MFI",
                     template='plotly_dark'
                 )
         
