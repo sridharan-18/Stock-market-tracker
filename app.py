@@ -245,6 +245,32 @@ def calculate_parabolic_sar(high, low, af=0.02, max_af=0.2):
     
     return pd.Series(sar, index=high.index)
 
+
+def calculate_ichimoku_cloud(high, low, close, tenkan=9, kijun=26, senkou=52):
+    """Calculate Ichimoku Cloud components"""
+    # Tenkan-sen (Conversion Line)
+    tenkan_sen = (high.rolling(window=tenkan).max() + low.rolling(window=tenkan).min()) / 2
+    
+    # Kijun-sen (Base Line)
+    kijun_sen = (high.rolling(window=kijun).max() + low.rolling(window=kijun).min()) / 2
+    
+    # Senkou Span A (Leading Span A)
+    senkou_span_a = ((tenkan_sen + kijun_sen) / 2).shift(kijun)
+    
+    # Senkou Span B (Leading Span B)
+    senkou_span_b = ((high.rolling(window=senkou).max() + low.rolling(window=senkou).min()) / 2).shift(kijun)
+    
+    # Chikou Span (Lagging Span)
+    chikou_span = close.shift(-kijun)
+    
+    return {
+        'tenkan_sen': tenkan_sen,
+        'kijun_sen': kijun_sen,
+        'senkou_span_a': senkou_span_a,
+        'senkou_span_b': senkou_span_b,
+        'chikou_span': chikou_span
+    }
+
 app.layout = dbc.Container([
     dbc.Row([
         dbc.Col([
@@ -536,7 +562,8 @@ app.layout = dbc.Container([
                                     {'label': 'Volatility Cone', 'value': 'volatility_cone'},
                                     {'label': 'Stochastic Oscillator', 'value': 'stochastic'},
                                     {'label': 'Williams %R', 'value': 'williams_r'},
-                                    {'label': 'Parabolic SAR', 'value': 'parabolic_sar'}
+                                    {'label': 'Parabolic SAR', 'value': 'parabolic_sar'},
+                                    {'label': 'Ichimoku Cloud', 'value': 'ichimoku'}
                                 ],
                                 value='ma',
                                 className='mb-2'
@@ -1219,6 +1246,74 @@ def update_technical_indicators(selected_stock, indicator_type, symbols, start_d
             
             fig.update_layout(
                 title=f"{selected_stock} - Parabolic SAR",
+                xaxis_title="Date",
+                yaxis_title="Price",
+                template='plotly_dark'
+            )
+            
+        elif indicator_type == 'ichimoku':
+            # Ichimoku Cloud
+            ichimoku = calculate_ichimoku_cloud(data['High'], data['Low'], data['Close'])
+            
+            # Price line
+            fig.add_trace(go.Scatter(
+                x=data.index,
+                y=data['Close'],
+                name='Price',
+                mode='lines',
+                line=dict(color='white')
+            ))
+            
+            # Tenkan-sen (Conversion Line)
+            fig.add_trace(go.Scatter(
+                x=data.index,
+                y=ichimoku['tenkan_sen'],
+                name='Tenkan-sen (9)',
+                mode='lines',
+                line=dict(color='blue')
+            ))
+            
+            # Kijun-sen (Base Line)
+            fig.add_trace(go.Scatter(
+                x=data.index,
+                y=ichimoku['kijun_sen'],
+                name='Kijun-sen (26)',
+                mode='lines',
+                line=dict(color='red')
+            ))
+            
+            # Senkou Span A (Leading Span A)
+            fig.add_trace(go.Scatter(
+                x=data.index,
+                y=ichimoku['senkou_span_a'],
+                name='Senkou Span A',
+                mode='lines',
+                line=dict(color='green', dash='dash'),
+                fill=None
+            ))
+            
+            # Senkou Span B (Leading Span B)
+            fig.add_trace(go.Scatter(
+                x=data.index,
+                y=ichimoku['senkou_span_b'],
+                name='Senkou Span B',
+                mode='lines',
+                line=dict(color='orange', dash='dash'),
+                fill='tonexty',
+                fillcolor='rgba(0, 255, 0, 0.1)'
+            ))
+            
+            # Chikou Span (Lagging Span)
+            fig.add_trace(go.Scatter(
+                x=data.index,
+                y=ichimoku['chikou_span'],
+                name='Chikou Span (26)',
+                mode='lines',
+                line=dict(color='purple')
+            ))
+            
+            fig.update_layout(
+                title=f"{selected_stock} - Ichimoku Cloud",
                 xaxis_title="Date",
                 yaxis_title="Price",
                 template='plotly_dark'
