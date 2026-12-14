@@ -300,6 +300,35 @@ def calculate_mfi(high, low, close, volume, period=14):
     
     return mfi
 
+
+def calculate_adx(high, low, close, period=14):
+    """Calculate Average Directional Index (ADX)"""
+    # Calculate True Range
+    high_low = high - low
+    high_close = np.abs(high - close.shift())
+    low_close = np.abs(low - close.shift())
+    tr = pd.concat([high_low, high_close, low_close], axis=1).max(axis=1)
+    
+    # Calculate +DM and -DM
+    plus_dm = high.diff()
+    minus_dm = -low.diff()
+    
+    plus_dm = plus_dm.where((plus_dm > 0) & (plus_dm > minus_dm), 0)
+    minus_dm = minus_dm.where((minus_dm > 0) & (minus_dm > plus_dm), 0)
+    
+    # Calculate smoothed TR, +DM, -DM
+    atr = tr.rolling(window=period).mean()
+    plus_di = 100 * (plus_dm.rolling(window=period).mean() / atr)
+    minus_di = 100 * (minus_dm.rolling(window=period).mean() / atr)
+    
+    # Calculate DX
+    dx = 100 * np.abs(plus_di - minus_di) / (plus_di + minus_di).replace(0, np.nan)
+    
+    # Calculate ADX
+    adx = dx.rolling(window=period).mean()
+    
+    return adx, plus_di, minus_di
+
 app.layout = dbc.Container([
     dbc.Row([
         dbc.Col([
@@ -594,7 +623,8 @@ app.layout = dbc.Container([
                                     {'label': 'Parabolic SAR', 'value': 'parabolic_sar'},
                                     {'label': 'Ichimoku Cloud', 'value': 'ichimoku'},
                                     {'label': 'VWAP', 'value': 'vwap'},
-                                    {'label': 'Money Flow Index (MFI)', 'value': 'mfi'}
+                                    {'label': 'Money Flow Index (MFI)', 'value': 'mfi'},
+                                    {'label': 'ADX (Average Directional Index)', 'value': 'adx'}
                                 ],
                                 value='ma',
                                 className='mb-2'
@@ -1411,6 +1441,44 @@ def update_technical_indicators(selected_stock, indicator_type, symbols, start_d
                     title="Volume data not available for MFI",
                     template='plotly_dark'
                 )
+            
+        elif indicator_type == 'adx':
+            # ADX (Average Directional Index)
+            adx, plus_di, minus_di = calculate_adx(data['High'], data['Low'], data['Close'])
+            
+            fig.add_trace(go.Scatter(
+                x=data.index,
+                y=adx,
+                name='ADX (14)',
+                mode='lines',
+                line=dict(color='white')
+            ))
+            
+            fig.add_trace(go.Scatter(
+                x=data.index,
+                y=plus_di,
+                name='+DI (14)',
+                mode='lines',
+                line=dict(color='green')
+            ))
+            
+            fig.add_trace(go.Scatter(
+                x=data.index,
+                y=minus_di,
+                name='-DI (14)',
+                mode='lines',
+                line=dict(color='red')
+            ))
+            
+            fig.add_hline(y=25, line_dash="dash", line_color="yellow", annotation_text="Weak Trend")
+            fig.add_hline(y=50, line_dash="dash", line_color="orange", annotation_text="Strong Trend")
+            
+            fig.update_layout(
+                title=f"{selected_stock} - Average Directional Index (ADX, 14)",
+                xaxis_title="Date",
+                yaxis_title="Value",
+                template='plotly_dark'
+            )
         
         return fig
         
