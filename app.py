@@ -136,6 +136,24 @@ def calculate_volatility_cone(data, periods=[30, 60, 90, 180]):
     
     return volatilities
 
+
+def calculate_stochastic_oscillator(high, low, close, k_period=14, d_period=3):
+    """Calculate Stochastic Oscillator (%K and %D)"""
+    # Calculate %K
+    low_min = low.rolling(window=k_period).min()
+    high_max = high.rolling(window=k_period).max()
+    
+    # Avoid division by zero
+    range_diff = high_max - low_min
+    range_diff = range_diff.replace(0, np.nan)
+    
+    k_percent = 100 * ((close - low_min) / range_diff)
+    
+    # Calculate %D (smoothed %K)
+    d_percent = k_percent.rolling(window=d_period).mean()
+    
+    return k_percent, d_percent
+
 app.layout = dbc.Container([
     dbc.Row([
         dbc.Col([
@@ -424,7 +442,8 @@ app.layout = dbc.Container([
                                     {'label': 'Bollinger Bands', 'value': 'bollinger'},
                                     {'label': 'ATR (Average True Range)', 'value': 'atr'},
                                     {'label': 'Historical Volatility', 'value': 'volatility'},
-                                    {'label': 'Volatility Cone', 'value': 'volatility_cone'}
+                                    {'label': 'Volatility Cone', 'value': 'volatility_cone'},
+                                    {'label': 'Stochastic Oscillator', 'value': 'stochastic'}
                                 ],
                                 value='ma',
                                 className='mb-2'
@@ -1024,6 +1043,39 @@ def update_technical_indicators(selected_stock, indicator_type, symbols, start_d
                     title="Insufficient data for Volatility Cone",
                     template='plotly_dark'
                 )
+            
+        elif indicator_type == 'stochastic':
+            # Stochastic Oscillator
+            k_percent, d_percent = calculate_stochastic_oscillator(
+                data['High'], data['Low'], data['Close']
+            )
+            
+            fig.add_trace(go.Scatter(
+                x=data.index,
+                y=k_percent,
+                name='%K (14)',
+                mode='lines',
+                line=dict(color='cyan')
+            ))
+            
+            fig.add_trace(go.Scatter(
+                x=data.index,
+                y=d_percent,
+                name='%D (3)',
+                mode='lines',
+                line=dict(color='orange')
+            ))
+            
+            fig.add_hline(y=80, line_dash="dash", line_color="red", annotation_text="Overbought")
+            fig.add_hline(y=20, line_dash="dash", line_color="green", annotation_text="Oversold")
+            
+            fig.update_layout(
+                title=f"{selected_stock} - Stochastic Oscillator (%K, %D)",
+                xaxis_title="Date",
+                yaxis_title="Value",
+                template='plotly_dark',
+                yaxis=dict(range=[0, 100])
+            )
         
         return fig
         
