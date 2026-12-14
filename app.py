@@ -154,6 +154,20 @@ def calculate_stochastic_oscillator(high, low, close, k_period=14, d_period=3):
     
     return k_percent, d_percent
 
+
+def calculate_williams_r(high, low, close, period=14):
+    """Calculate Williams %R indicator"""
+    low_min = low.rolling(window=period).min()
+    high_max = high.rolling(window=period).max()
+    
+    # Avoid division by zero
+    range_diff = high_max - low_min
+    range_diff = range_diff.replace(0, np.nan)
+    
+    williams_r = -100 * ((high_max - close) / range_diff)
+    
+    return williams_r
+
 app.layout = dbc.Container([
     dbc.Row([
         dbc.Col([
@@ -443,7 +457,8 @@ app.layout = dbc.Container([
                                     {'label': 'ATR (Average True Range)', 'value': 'atr'},
                                     {'label': 'Historical Volatility', 'value': 'volatility'},
                                     {'label': 'Volatility Cone', 'value': 'volatility_cone'},
-                                    {'label': 'Stochastic Oscillator', 'value': 'stochastic'}
+                                    {'label': 'Stochastic Oscillator', 'value': 'stochastic'},
+                                    {'label': 'Williams %R', 'value': 'williams_r'}
                                 ],
                                 value='ma',
                                 className='mb-2'
@@ -1075,6 +1090,29 @@ def update_technical_indicators(selected_stock, indicator_type, symbols, start_d
                 yaxis_title="Value",
                 template='plotly_dark',
                 yaxis=dict(range=[0, 100])
+            )
+            
+        elif indicator_type == 'williams_r':
+            # Williams %R
+            williams_r = calculate_williams_r(data['High'], data['Low'], data['Close'])
+            
+            fig.add_trace(go.Scatter(
+                x=data.index,
+                y=williams_r,
+                name='Williams %R (14)',
+                mode='lines',
+                line=dict(color='magenta')
+            ))
+            
+            fig.add_hline(y=-20, line_dash="dash", line_color="red", annotation_text="Overbought")
+            fig.add_hline(y=-80, line_dash="dash", line_color="green", annotation_text="Oversold")
+            
+            fig.update_layout(
+                title=f"{selected_stock} - Williams %R (14)",
+                xaxis_title="Date",
+                yaxis_title="Williams %R",
+                template='plotly_dark',
+                yaxis=dict(range=[-100, 0])
             )
         
         return fig
