@@ -88,6 +88,14 @@ The application includes these popular stocks:
 - **ATR (Average True Range)** - Measure of volatility
 - **Historical Volatility** - Rolling standard deviation of returns
 - **Volatility Cone** - Volatility distribution across time periods
+- **Stochastic Oscillator** - Momentum indicator with %K and %D lines
+- **Williams %R** - Momentum indicator ranging from 0 to -100
+- **Parabolic SAR** - Trend-following stop and reverse indicator
+- **Ichimoku Cloud** - Comprehensive trend indicator with 5 components
+- **VWAP** - Volume Weighted Average Price for institutional analysis
+- **Money Flow Index (MFI)** - Volume-weighted momentum indicator
+- **ADX** - Average Directional Index for trend strength
+- **CCI** - Commodity Channel Index for mean reversion signals
 
 ### 🎯 Advanced Portfolio Metrics
 - **CAGR (Compound Annual Growth Rate)** - Annualized return calculation
@@ -95,6 +103,23 @@ The application includes these popular stocks:
 - **Sortino Ratio** - Downside risk-adjusted return metric
 - **Maximum Drawdown** - Largest peak-to-trough decline
 - **Volatility** - Annualized standard deviation of returns
+
+### ⚠️ Advanced Risk Score Engine
+- **Comprehensive Risk Analysis** - Multi-factor risk assessment for stocks and portfolios
+- **Single Stock Risk Score** - Individual stock risk analysis (0-100 scale)
+  - Volatility Risk - Annualized volatility and comparison to historical averages
+  - Drawdown Risk - Maximum and average drawdown with duration analysis
+  - Liquidity Risk - Trading volume analysis and liquidity assessment
+  - Market Risk - Market sensitivity and beta proxy
+  - Momentum Risk - Trend analysis and momentum indicators
+- **Portfolio Risk Score** - Portfolio-level risk assessment
+  - Portfolio Volatility - Weighted portfolio volatility calculation
+  - Portfolio Drawdown - Maximum portfolio drawdown analysis
+  - Concentration Risk - Herfindahl-Hirschman Index (HHI) for diversification
+  - Correlation Risk - Average correlation and diversification benefits
+- **Risk Categories** - Color-coded risk levels (Low, Moderate, Medium, High, Extreme)
+- **Risk Recommendations** - Actionable risk management suggestions
+- **Real-time Risk Monitoring** - Dynamic risk score updates with market data
 
 ### 📊 Power BI Integration
 - **REST API** - Built-in Flask API for Power BI connectivity
@@ -270,6 +295,7 @@ stock-market-tracker/
 ├── indian_stocks.py            # Indian stock market integration
 ├── crypto_commodities.py       # Crypto and commodities data
 ├── portfolio_tracker.py        # Portfolio management logic
+├── risk_engine.py              # Advanced risk score engine
 ├── powerbi_integration.py      # Power BI data integration
 ├── powerbi_api.py              # Power BI REST API server
 ├── dashboard/                  # Web dashboard files
@@ -303,6 +329,48 @@ stock-market-tracker/
 - **Flask**: Web framework for Power BI API
 - **Flask-CORS**: CORS support for Flask
 - **Gunicorn**: WSGI HTTP Server
+
+## Risk Score Engine Usage
+
+The Advanced Risk Score Engine provides comprehensive risk analysis for both individual stocks and portfolios.
+
+### Single Stock Risk Analysis
+
+1. Select a stock from the "Select Stock for Risk Analysis" dropdown
+2. Choose "Single Stock Analysis" from the Analysis Type dropdown
+3. The engine calculates:
+   - **Volatility Risk** (25% weight): Annualized volatility and historical comparison
+   - **Drawdown Risk** (25% weight): Maximum and average drawdown with duration
+   - **Liquidity Risk** (15% weight): Trading volume analysis
+   - **Market Risk** (15% weight): Market sensitivity and beta proxy
+   - **Momentum Risk** (10% weight): Trend analysis and momentum indicators
+
+### Portfolio Risk Analysis
+
+1. Select multiple stocks from the stock symbols input
+2. Choose "Portfolio Analysis" from the Analysis Type dropdown
+3. The engine calculates:
+   - **Portfolio Volatility**: Weighted portfolio volatility
+   - **Portfolio Drawdown**: Maximum portfolio drawdown
+   - **Concentration Risk**: Herfindahl-Hirschman Index (HHI) for diversification
+   - **Correlation Risk**: Average correlation and diversification benefits
+   - **Individual Stock Risks**: Risk scores for each holding
+
+### Risk Score Interpretation
+
+- **0-20**: Low Risk - Conservative
+- **20-40**: Moderate Risk - Balanced
+- **40-60**: Medium Risk - Growth
+- **60-80**: High Risk - Aggressive
+- **80-100**: Extreme Risk - Speculative
+
+### Risk Recommendations
+
+The engine provides actionable recommendations based on:
+- Overall risk score and category
+- Individual risk component analysis
+- Portfolio concentration levels
+- Correlation and diversification assessment
 
 ## Troubleshooting
 
