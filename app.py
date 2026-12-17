@@ -27,6 +27,7 @@ from crypto_commodities import (
 )
 from portfolio_tracker import PortfolioTracker
 from risk_engine import RiskEngine
+from portfolio_health import PortfolioHealth
 
 # Initialize Dash app with Bootstrap theme
 app = dash.Dash(__name__, external_stylesheets=[dbc.themes.DARKLY], suppress_callback_exceptions=True)
@@ -36,6 +37,9 @@ portfolio_tracker = PortfolioTracker()
 
 # Initialize risk engine
 risk_engine = RiskEngine()
+
+# Initialize portfolio health
+portfolio_health = PortfolioHealth()
 
 # Default stocks (mixed US and Indian)
 DEFAULT_STOCKS = ['AAPL', 'TSLA', 'MSFT', 'GOOGL', 'RELIANCE', 'TCS', 'HDFCBANK', 'INFY']
@@ -643,6 +647,47 @@ app.layout = dbc.Container([
         ], md=12)
     ], className='mb-4'),
 
+    # Portfolio Health Dashboard Section
+    dbc.Row([
+        dbc.Col([
+            dbc.Card([
+                dbc.CardBody([
+                    html.H5("Portfolio Health Dashboard", className="card-title"),
+                    dbc.Row([
+                        dbc.Col([
+                            html.Label("Analysis Type"),
+                            dcc.Dropdown(
+                                id='health-analysis-type',
+                                options=[
+                                    {'label': 'Full Portfolio Health', 'value': 'full'},
+                                    {'label': 'Performance Health', 'value': 'performance'},
+                                    {'label': 'Diversification Health', 'value': 'diversification'}
+                                ],
+                                value='full',
+                                className='mb-2'
+                            )
+                        ], md=6),
+                        dbc.Col([
+                            html.Label("Time Period"),
+                            dcc.Dropdown(
+                                id='health-time-period',
+                                options=[
+                                    {'label': '30 Days', 'value': 30},
+                                    {'label': '60 Days', 'value': 60},
+                                    {'label': '90 Days', 'value': 90},
+                                    {'label': '1 Year', 'value': 365}
+                                ],
+                                value=90,
+                                className='mb-2'
+                            )
+                        ], md=6)
+                    ]),
+                    html.Div(id='health-dashboard-display')
+                ])
+            ])
+        ], md=12)
+    ], className='mb-4'),
+
     # Technical Indicators Section
     dbc.Row([
         dbc.Col([
@@ -978,6 +1023,9 @@ def update_dashboard(n_clicks, n_intervals, symbols, start_date, end_date, inter
     # Create dropdown options for risk analysis
     risk_options = [{'label': symbol, 'value': symbol} for symbol in symbol_list]
     
+    # Initial health dashboard placeholder
+    health_placeholder = html.Div("Select stocks and apply filters to see portfolio health analysis")
+    
     return (
         f"${portfolio_value:.2f}",
         f"${total_gain:.2f}",
@@ -990,7 +1038,8 @@ def update_dashboard(n_clicks, n_intervals, symbols, start_date, end_date, inter
         corr_fig,
         table,
         indicator_options,
-        risk_options
+        risk_options,
+        health_placeholder
     )
 
 
@@ -1729,6 +1778,187 @@ def update_risk_score_display(selected_stock, analysis_type, symbols, start_date
     
     except Exception as e:
         return html.Div(f"Error calculating risk score: {str(e)}")
+
+
+# Portfolio Health Dashboard Callbacks
+
+@app.callback(
+    Output('health-dashboard-display', 'children'),
+    [Input('health-analysis-type', 'value'),
+     Input('health-time-period', 'value')],
+    [State('stock-symbols', 'value'),
+     State('date-range', 'start_date'),
+     State('date-range', 'end_date')]
+)
+def update_health_dashboard(analysis_type, time_period, symbols, start_date, end_date):
+    """Update portfolio health dashboard"""
+    if not symbols:
+        return html.Div("Please select stocks to analyze")
+    
+    symbol_list = [s.strip() for s in symbols.split(',')]
+    
+    try:
+        # Calculate adjusted end date based on time period
+        end_date_obj = datetime.strptime(end_date, '%Y-%m-%d')
+        start_date_obj = end_date_obj - timedelta(days=time_period)
+        
+        # Fetch portfolio data
+        portfolio_data = {}
+        for symbol in symbol_list:
+            data = fetch_stock_data(symbol, start_date_obj.strftime('%Y-%m-%d'), end_date)
+            if data is not None and not data.empty:
+                portfolio_data[symbol] = data
+        
+        if not portfolio_data:
+            return html.Div("Unable to fetch portfolio data")
+        
+        # Simulate holdings (equal weight for demo)
+        holdings = {symbol: 100 for symbol in portfolio_data.keys()}
+        
+        # Calculate portfolio health
+        health_analysis = portfolio_health.calculate_portfolio_health(portfolio_data, holdings)
+        
+        if 'error' in health_analysis:
+            return html.Div(f"Error: {health_analysis['error']}")
+        
+        score = health_analysis['overall_score']
+        category = health_analysis['health_category']
+        level = health_analysis['health_level']
+        
+        # Color based on health level
+        health_colors = {
+            'excellent': 'success',
+            'good': 'info',
+            'fair': 'warning',
+            'poor': 'danger',
+            'critical': 'dark'
+        }
+        
+        components = health_analysis['components']
+        
+        # Create health display based on analysis type
+        if analysis_type == 'full':
+            return dbc.Card([
+                dbc.CardBody([
+                    dbc.Row([
+                        dbc.Col([
+                            html.H4(f"Portfolio Health Score: {score}/100", className="mb-2"),
+                            html.Badge(level, color=health_colors.get(category, 'secondary'), className="mb-3")
+                        ], md=6),
+                        dbc.Col([
+                            html.H5("Asset Allocation", className="mb-2"),
+                            html.P(f"Equity: {health_analysis['asset_allocation']['equity']}%")
+                        ], md=6)
+                    ], className='mb-3'),
+                    html.Hr(),
+                    html.H5("Health Components", className="mb-2"),
+                    dbc.Row([
+                        dbc.Col([
+                            dbc.Card([
+                                dbc.CardBody([
+                                    html.H6("Performance", className="card-title"),
+                                    html.P(f"Score: {components['performance']['score']:.1f}/100"),
+                                    html.P(f"Return: {components['performance']['annualized_return']:.2f}%"),
+                                    html.Small(components['performance']['interpretation'], className="text-muted")
+                                ])
+                            ], color=health_colors.get(category, 'secondary') if components['performance']['score'] > 70 else {})
+                        ], md=4),
+                        dbc.Col([
+                            dbc.Card([
+                                dbc.CardBody([
+                                    html.H6("Diversification", className="card-title"),
+                                    html.P(f"Score: {components['diversification']['score']:.1f}/100"),
+                                    html.P(f"Holdings: {components['diversification']['num_holdings']}"),
+                                    html.Small(components['diversification']['interpretation'], className="text-muted")
+                                ])
+                            ], color=health_colors.get(category, 'secondary') if components['diversification']['score'] > 70 else {})
+                        ], md=4),
+                        dbc.Col([
+                            dbc.Card([
+                                dbc.CardBody([
+                                    html.H6("Risk-Adjusted", className="card-title"),
+                                    html.P(f"Score: {components['risk_adjusted']['score']:.1f}/100"),
+                                    html.P(f"Sharpe: {components['risk_adjusted']['sharpe_ratio']:.2f}"),
+                                    html.Small(components['risk_adjusted']['interpretation'], className="text-muted")
+                                ])
+                            ], color=health_colors.get(category, 'secondary') if components['risk_adjusted']['score'] > 70 else {})
+                        ], md=4)
+                    ], className='mb-3'),
+                    html.Hr(),
+                    html.H5("Recommendations", className="mb-2"),
+                    html.Ul([html.Li(rec) for rec in health_analysis['recommendations']])
+                ])
+            ], color=health_colors.get(category, 'secondary'))
+        
+        elif analysis_type == 'performance':
+            return dbc.Card([
+                dbc.CardBody([
+                    html.H4("Performance Health Analysis", className="mb-3"),
+                    dbc.Row([
+                        dbc.Col([
+                            html.Label("Annualized Return"),
+                            html.H3(f"{components['performance']['annualized_return']:.2f}%", 
+                                   className="text-success" if components['performance']['annualized_return'] > 0 else "text-danger")
+                        ], md=4),
+                        dbc.Col([
+                            html.Label("Total Return"),
+                            html.H3(f"{components['performance']['total_return']:.2f}%",
+                                   className="text-success" if components['performance']['total_return'] > 0 else "text-danger")
+                        ], md=4),
+                        dbc.Col([
+                            html.Label("Excess Return"),
+                            html.H3(f"{components['performance']['excess_return']:.2f}%",
+                                   className="text-success" if components['performance']['excess_return'] > 0 else "text-danger")
+                        ], md=4)
+                    ], className='mb-3'),
+                    html.Hr(),
+                    html.P(components['performance']['interpretation'], className="lead"),
+                    html.P(f"Performance Score: {components['performance']['score']:.1f}/100")
+                ])
+            ], color=health_colors.get(category, 'secondary'))
+        
+        elif analysis_type == 'diversification':
+            weights = components['diversification']['weights']
+            return dbc.Card([
+                dbc.CardBody([
+                    html.H4("Diversification Health Analysis", className="mb-3"),
+                    dbc.Row([
+                        dbc.Col([
+                            html.Label("Number of Holdings"),
+                            html.H3(components['diversification']['num_holdings'])
+                        ], md=4),
+                        dbc.Col([
+                            html.Label("HHI Index"),
+                            html.H3(f"{components['diversification']['hhi']:.4f}")
+                        ], md=4),
+                        dbc.Col([
+                            html.Label("Diversification Score"),
+                            html.H3(f"{components['diversification']['score']:.1f}/100")
+                        ], md=4)
+                    ], className='mb-3'),
+                    html.Hr(),
+                    html.H5("Portfolio Weights", className="mb-2"),
+                    html.Table([
+                        html.Thead([
+                            html.Tr([
+                                html.Th("Stock"),
+                                html.Th("Weight (%)")
+                            ])
+                        ]),
+                        html.Tbody([
+                            html.Tr([
+                                html.Td(symbol),
+                                html.Td(f"{weight * 100:.2f}%")
+                            ]) for symbol, weight in weights.items()
+                        ])
+                    ], striped=True, bordered=True, hover=True, dark=True, size='sm'),
+                    html.Hr(),
+                    html.P(components['diversification']['interpretation'], className="lead")
+                ])
+            ], color=health_colors.get(category, 'secondary'))
+    
+    except Exception as e:
+        return html.Div(f"Error calculating portfolio health: {str(e)}")
 
 
 # Portfolio Tracking Callbacks
