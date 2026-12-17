@@ -26,12 +26,16 @@ from crypto_commodities import (
     get_default_commodity_symbols
 )
 from portfolio_tracker import PortfolioTracker
+from risk_engine import RiskEngine
 
 # Initialize Dash app with Bootstrap theme
 app = dash.Dash(__name__, external_stylesheets=[dbc.themes.DARKLY], suppress_callback_exceptions=True)
 
 # Initialize portfolio tracker
 portfolio_tracker = PortfolioTracker()
+
+# Initialize risk engine
+risk_engine = RiskEngine()
 
 # Default stocks (mixed US and Indian)
 DEFAULT_STOCKS = ['AAPL', 'TSLA', 'MSFT', 'GOOGL', 'RELIANCE', 'TCS', 'HDFCBANK', 'INFY']
@@ -604,6 +608,41 @@ app.layout = dbc.Container([
         ], md=6)
     ], className='mb-4'),
 
+    # Advanced Risk Score Engine Section
+    dbc.Row([
+        dbc.Col([
+            dbc.Card([
+                dbc.CardBody([
+                    html.H5("Advanced Risk Score Engine", className="card-title"),
+                    dbc.Row([
+                        dbc.Col([
+                            html.Label("Select Stock for Risk Analysis"),
+                            dcc.Dropdown(
+                                id='risk-stock',
+                                options=[],
+                                value=None,
+                                className='mb-2'
+                            )
+                        ], md=6),
+                        dbc.Col([
+                            html.Label("Analysis Type"),
+                            dcc.Dropdown(
+                                id='risk-analysis-type',
+                                options=[
+                                    {'label': 'Single Stock Analysis', 'value': 'stock'},
+                                    {'label': 'Portfolio Analysis', 'value': 'portfolio'}
+                                ],
+                                value='stock',
+                                className='mb-2'
+                            )
+                        ], md=6)
+                    ]),
+                    html.Div(id='risk-score-display')
+                ])
+            ])
+        ], md=12)
+    ], className='mb-4'),
+
     # Technical Indicators Section
     dbc.Row([
         dbc.Col([
@@ -723,7 +762,8 @@ def update_stock_symbols(quick_select, exchange):
      Output('risk-metrics-chart', 'figure'),
      Output('correlation-chart', 'figure'),
      Output('stock-details-table', 'children'),
-     Output('indicator-stock', 'options')],
+     Output('indicator-stock', 'options'),
+     Output('risk-stock', 'options')],
     [Input('apply-filters', 'n_clicks'),
      Input('interval-component', 'n_intervals')],
     [State('stock-symbols', 'value'),
@@ -935,6 +975,9 @@ def update_dashboard(n_clicks, n_intervals, symbols, start_date, end_date, inter
     # Create dropdown options for indicator stock selection
     indicator_options = [{'label': symbol, 'value': symbol} for symbol in symbol_list]
     
+    # Create dropdown options for risk analysis
+    risk_options = [{'label': symbol, 'value': symbol} for symbol in symbol_list]
+    
     return (
         f"${portfolio_value:.2f}",
         f"${total_gain:.2f}",
@@ -946,7 +989,8 @@ def update_dashboard(n_clicks, n_intervals, symbols, start_date, end_date, inter
         risk_fig,
         corr_fig,
         table,
-        indicator_options
+        indicator_options,
+        risk_options
     )
 
 
@@ -1523,6 +1567,168 @@ def update_technical_indicators(selected_stock, indicator_type, symbols, start_d
     except Exception as e:
         print(f"Error generating technical indicators: {e}")
         return fig
+
+
+# Risk Score Engine Callbacks
+
+@app.callback(
+    Output('risk-stock', 'options'),
+    [Input('stock-symbols', 'value')]
+)
+def update_risk_stock_options(symbols):
+    """Update risk analysis stock dropdown options"""
+    if symbols:
+        symbol_list = [s.strip() for s in symbols.split(',')]
+        return [{'label': symbol, 'value': symbol} for symbol in symbol_list]
+    return []
+
+
+@app.callback(
+    Output('risk-score-display', 'children'),
+    [Input('risk-stock', 'value'),
+     Input('risk-analysis-type', 'value')],
+    [State('stock-symbols', 'value'),
+     State('date-range', 'start_date'),
+     State('date-range', 'end_date')]
+)
+def update_risk_score_display(selected_stock, analysis_type, symbols, start_date, end_date):
+    """Update risk score display"""
+    if not symbols:
+        return html.Div("Please select stocks to analyze")
+    
+    symbol_list = [s.strip() for s in symbols.split(',')]
+    
+    try:
+        if analysis_type == 'stock' and selected_stock:
+            # Single stock risk analysis
+            data = fetch_stock_data(selected_stock, start_date, end_date)
+            if data is not None and not data.empty:
+                risk_analysis = risk_engine.calculate_stock_risk_score(data)
+                
+                if 'error' in risk_analysis:
+                    return html.Div(f"Error: {risk_analysis['error']}")
+                
+                # Create risk score display
+                score = risk_analysis['overall_score']
+                category = risk_analysis['risk_category']
+                level = risk_analysis['risk_level']
+                
+                # Color based on risk level
+                risk_colors = {
+                    'low': 'success',
+                    'moderate': 'info',
+                    'medium': 'warning',
+                    'high': 'danger',
+                    'extreme': 'dark'
+                }
+                
+                components = risk_analysis['components']
+                
+                return dbc.Card([
+                    dbc.CardBody([
+                        dbc.Row([
+                            dbc.Col([
+                                html.H4(f"Risk Score: {score}/100", className="mb-2"),
+                                html.Badge(level, color=risk_colors.get(category, 'secondary'), className="mb-3")
+                            ], md=6),
+                            dbc.Col([
+                                html.H5("Risk Components", className="mb-2"),
+                                html.Ul([
+                                    html.Li(f"Volatility: {components['volatility']['score']:.1f} ({components['volatility']['interpretation']})"),
+                                    html.Li(f"Drawdown: {components['drawdown']['score']:.1f} ({components['drawdown']['interpretation']})"),
+                                    html.Li(f"Liquidity: {components['liquidity']['score']:.1f} ({components['liquidity']['interpretation']})"),
+                                    html.Li(f"Market: {components['market']['score']:.1f} ({components['market']['interpretation']})"),
+                                    html.Li(f"Momentum: {components['momentum']['score']:.1f} ({components['momentum']['interpretation']})")
+                                ])
+                            ], md=6)
+                        ], className='mb-3'),
+                        html.Hr(),
+                        html.H5("Recommendations", className="mb-2"),
+                        html.Ul([html.Li(rec) for rec in risk_analysis['recommendations']])
+                    ])
+                ], color=risk_colors.get(category, 'secondary'))
+            else:
+                return html.Div("Unable to fetch stock data")
+        
+        elif analysis_type == 'portfolio':
+            # Portfolio risk analysis
+            portfolio_data = {}
+            for symbol in symbol_list:
+                data = fetch_stock_data(symbol, start_date, end_date)
+                if data is not None and not data.empty:
+                    portfolio_data[symbol] = data
+            
+            if portfolio_data:
+                # Simulate holdings (equal weight for demo)
+                holdings = {symbol: 100 for symbol in portfolio_data.keys()}
+                
+                risk_analysis = risk_engine.calculate_portfolio_risk_score(portfolio_data, holdings)
+                
+                if 'error' in risk_analysis:
+                    return html.Div(f"Error: {risk_analysis['error']}")
+                
+                score = risk_analysis['overall_score']
+                category = risk_analysis['risk_category']
+                level = risk_analysis['risk_level']
+                
+                risk_colors = {
+                    'low': 'success',
+                    'moderate': 'info',
+                    'medium': 'warning',
+                    'high': 'danger',
+                    'extreme': 'dark'
+                }
+                
+                components = risk_analysis['components']
+                
+                return dbc.Card([
+                    dbc.CardBody([
+                        dbc.Row([
+                            dbc.Col([
+                                html.H4(f"Portfolio Risk Score: {score}/100", className="mb-2"),
+                                html.Badge(level, color=risk_colors.get(category, 'secondary'), className="mb-3")
+                            ], md=6),
+                            dbc.Col([
+                                html.H5("Portfolio Components", className="mb-2"),
+                                html.Ul([
+                                    html.Li(f"Volatility: {components['volatility']['score']:.1f} ({components['volatility']['interpretation']})"),
+                                    html.Li(f"Drawdown: {components['drawdown']['score']:.1f} ({components['drawdown']['interpretation']})"),
+                                    html.Li(f"Concentration: {components['concentration']['score']:.1f} ({components['concentration']['interpretation']})"),
+                                    html.Li(f"Correlation: {components['correlation']['score']:.1f} ({components['correlation']['interpretation']})")
+                                ])
+                            ], md=6)
+                        ], className='mb-3'),
+                        html.Hr(),
+                        html.H5("Stock Risk Scores", className="mb-2"),
+                        html.Table([
+                            html.Thead([
+                                html.Tr([
+                                    html.Th("Stock"),
+                                    html.Th("Risk Score"),
+                                    html.Th("Category")
+                                ])
+                            ]),
+                            html.Tbody([
+                                html.Tr([
+                                    html.Td(symbol),
+                                    html.Td(f"{risk_analysis['stock_risks'][symbol]['overall_score']:.1f}"),
+                                    html.Td(risk_analysis['stock_risks'][symbol]['risk_category'])
+                                ]) for symbol in risk_analysis['stock_risks']
+                            ])
+                        ], striped=True, bordered=True, hover=True, dark=True, size='sm'),
+                        html.Hr(),
+                        html.H5("Recommendations", className="mb-2"),
+                        html.Ul([html.Li(rec) for rec in risk_analysis['recommendations']])
+                    ])
+                ], color=risk_colors.get(category, 'secondary'))
+            else:
+                return html.Div("Unable to fetch portfolio data")
+        
+        else:
+            return html.Div("Please select a stock for analysis")
+    
+    except Exception as e:
+        return html.Div(f"Error calculating risk score: {str(e)}")
 
 
 # Portfolio Tracking Callbacks
